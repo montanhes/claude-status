@@ -103,8 +103,10 @@ function panelLabel(sessionText, weekText) {
 }
 
 function parseUsage(output) {
-    const sessionMatch = output.match(/Current session:\s*(\d+)%\s*used\s*·\s*resets\s*([^\n]+)/i);
-    const weekMatch = output.match(/Current week[^:]*:\s*(\d+)%\s*used\s*·\s*resets\s*([^\n]+)/i);
+    // Newer CLI versions print extra segments between "used" and "resets",
+    // e.g. "26% used · 2h 34m of 5h · resets Dec 14, 6:20pm".
+    const sessionMatch = output.match(/Current session:\s*(\d+)%\s*used\b[^\n]*?·\s*resets\s*([^\n]+)/i);
+    const weekMatch = output.match(/Current week[^:\n]*:\s*(\d+)%\s*used\b[^\n]*?·\s*resets\s*([^\n]+)/i);
 
     if (!sessionMatch || !weekMatch)
         return null;
