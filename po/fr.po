@@ -54,9 +54,15 @@ msgstr "État de Claude"
 msgid "SESSION (5h)"
 msgstr "SESSION (5h)"
 
-#: extension.js:237
-msgid "WEEK"
-msgstr "SEMAINE"
+#: extension.js:255
+msgid "WEEK (all models)"
+msgstr "SEMAINE (tous les modèles)"
+
+#. TRANSLATORS: %s is a model name, e.g. "Fable"
+#: extension.js:257
+#, javascript-format
+msgid "WEEK (%s)"
+msgstr "SEMAINE (%s)"
 
 #: extension.js:253
 msgid "Checking status…"

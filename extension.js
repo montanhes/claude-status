@@ -96,17 +96,24 @@ function formatCountdown(resetDate, now) {
     return `${minutes}m`;
 }
 
-function panelLabel(sessionText, weekText) {
+function panelLabel(sessionText, weekText, fableWeekText = null) {
     const sessionAbbr = pgettext('short abbreviation for "session" shown in the top bar', 'S');
     const weekAbbr = pgettext('short abbreviation for "week" shown in the top bar', 'W');
-    return `${sessionAbbr} ${sessionText} | ${weekAbbr} ${weekText}`;
+    const label = `${sessionAbbr} ${sessionText} | ${weekAbbr} ${weekText}`;
+    if (fableWeekText === null)
+        return label;
+    // "F" stands for Fable, a product name, so it is not translated
+    return `${label} | F ${fableWeekText}`;
 }
 
 function parseUsage(output) {
     // Newer CLI versions print extra segments between "used" and "resets",
     // e.g. "26% used · 2h 34m of 5h · resets Dec 14, 6:20pm".
     const sessionMatch = output.match(/Current session:\s*(\d+)%\s*used\b[^\n]*?·\s*resets\s*([^\n]+)/i);
-    const weekMatch = output.match(/Current week[^:\n]*:\s*(\d+)%\s*used\b[^\n]*?·\s*resets\s*([^\n]+)/i);
+    // The all-models weekly line is the first weekly line that is not the
+    // Fable-specific one ("Current week (Fable): ...").
+    const weekMatch = output.match(/Current week(?!\s*\(Fable\))[^:\n]*:\s*(\d+)%\s*used\b[^\n]*?·\s*resets\s*([^\n]+)/i);
+    const fableMatch = output.match(/Current week\s*\(Fable\):\s*(\d+)%\s*used\b[^\n]*?·\s*resets\s*([^\n]+)/i);
 
     if (!sessionMatch || !weekMatch)
         return null;
@@ -114,6 +121,10 @@ function parseUsage(output) {
     return {
         session: {pct: parseInt(sessionMatch[1], 10), resetText: sessionMatch[2].trim()},
         week: {pct: parseInt(weekMatch[1], 10), resetText: weekMatch[2].trim()},
+        // null when /usage reports no separate weekly Fable limit
+        fableWeek: fableMatch
+            ? {pct: parseInt(fableMatch[1], 10), resetText: fableMatch[2].trim()}
+            : null,
     };
 }
 
@@ -241,9 +252,13 @@ class ClaudeIndicator extends PanelMenu.Button {
         const cardsBox = new St.BoxLayout({style_class: 'claude-cards-box', x_expand: true});
 
         this._sessionCard = new UsageCard(_('SESSION (5h)'));
-        this._weekCard = new UsageCard(_('WEEK'));
+        this._weekCard = new UsageCard(_('WEEK (all models)'));
+        // TRANSLATORS: %s is a model name, e.g. "Fable"
+        this._fableWeekCard = new UsageCard(_('WEEK (%s)').replace('%s', 'Fable'));
+        this._fableWeekCard.hide();
         cardsBox.add_child(this._sessionCard);
         cardsBox.add_child(this._weekCard);
+        cardsBox.add_child(this._fableWeekCard);
 
         cardsItem.add_child(cardsBox);
         this.menu.addMenuItem(cardsItem);
@@ -287,6 +302,10 @@ class ClaudeIndicator extends PanelMenu.Button {
             const weekReset = parseResetDate(this._data.week.resetText, this._lastUpdate);
             this._sessionCard.setCountdown(formatCountdown(sessionReset, now));
             this._weekCard.setCountdown(formatCountdown(weekReset, now));
+            if (this._data.fableWeek) {
+                const fableWeekReset = parseResetDate(this._data.fableWeek.resetText, this._lastUpdate);
+                this._fableWeekCard.setCountdown(formatCountdown(fableWeekReset, now));
+            }
         }
 
         if (this.menu.isOpen) {
@@ -365,9 +384,14 @@ class ClaudeIndicator extends PanelMenu.Button {
                 this._data = parsed;
                 this._lastUpdate = new Date();
 
-                this._label.set_text(panelLabel(`${parsed.session.pct}%`, `${parsed.week.pct}%`));
+                this._label.set_text(panelLabel(
+                    `${parsed.session.pct}%`, `${parsed.week.pct}%`,
+                    parsed.fableWeek ? `${parsed.fableWeek.pct}%` : null));
                 this._sessionCard.setData(parsed.session.pct, parsed.session.resetText);
                 this._weekCard.setData(parsed.week.pct, parsed.week.resetText);
+                if (parsed.fableWeek)
+                    this._fableWeekCard.setData(parsed.fableWeek.pct, parsed.fableWeek.resetText);
+                this._fableWeekCard.visible = parsed.fableWeek !== null;
                 this._tick();
             } catch (e) {
                 logError(e, 'claude-status: falha ao ler saida do comando');
