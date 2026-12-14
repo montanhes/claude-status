@@ -1,6 +1,6 @@
 # Claude Status
 
-GNOME Shell extension showing [Claude Code](https://claude.com/claude-code) usage (`/usage`) in the top bar: current session (5h) and weekly percentage, with countdown to reset.
+GNOME Shell extension showing [Claude Code](https://claude.com/claude-code) usage (`/usage`) in the top bar: current session (5h) and weekly percentage, with countdown to reset. When your plan has a separate weekly Fable limit, it is shown too.
 
 ![Panel](screenshots/panel.png)
 
@@ -15,7 +15,7 @@ Clicking the panel opens a detailed dropdown, including live [Claude status](htt
 
 ## How it works
 
-Every 5 minutes the extension runs `claude -p "/usage"` in the background, parses the output (session and weekly percentage plus reset time), and updates the panel. It also polls `status.claude.com` on the same interval and shows a color-coded indicator (green/yellow/orange/red) in the dropdown, linking out to the status page on click.
+Every 5 minutes the extension runs `claude -p "/usage"` in the background, parses the output (session and weekly percentage plus reset time), and updates the panel. If the output has a `Current week (Fable)` line, the panel gains an `F` segment and the dropdown a third card; otherwise both stay hidden. It also polls `status.claude.com` on the same interval and shows a color-coded indicator (green/yellow/orange/red) in the dropdown, linking out to the status page on click.
 
 If a `/usage` call fails or times out (25s watchdog), it retries with exponential backoff (15s, 30s, 45s... capped at 120s, up to 5 attempts) instead of leaving stale data on screen. No data is sent to third parties; everything runs locally through the Claude Code CLI itself, aside from the status page check.
 
