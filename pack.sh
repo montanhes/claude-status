@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Empacota a extensão para envio ao extensions.gnome.org (EGO).
 # Inclui apenas o necessário em runtime: extension.js, metadata.json,
-# stylesheet.css, icons/ e locale/*.mo compilado a partir de po/.
+# prefs.js, stylesheet.css, icons/, schemas/ e locale/*.mo compilado a
+# partir de po/.
 # Nunca inclui .git, .gitignore, screenshots/, po/*.po ou README.
 set -euo pipefail
 cd "$(dirname "$0")"

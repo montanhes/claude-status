@@ -10,7 +10,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Extension, gettext as _, pgettext} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-const REFRESH_SECONDS = 300;
+const REFRESH_INTERVAL_KEY = 'refresh-interval';
 const TICK_SECONDS = 1;
 const BAR_WIDTH = 220;
 const SUBPROCESS_TIMEOUT_SECONDS = 25;
@@ -96,15 +96,24 @@ function formatCountdown(resetDate, now) {
     return `${minutes}m`;
 }
 
-function panelLabel(sessionText, weekText) {
+function panelLabel(sessionText, weekText, fableWeekText = null) {
     const sessionAbbr = pgettext('short abbreviation for "session" shown in the top bar', 'S');
     const weekAbbr = pgettext('short abbreviation for "week" shown in the top bar', 'W');
-    return `${sessionAbbr} ${sessionText} | ${weekAbbr} ${weekText}`;
+    const label = `${sessionAbbr} ${sessionText} | ${weekAbbr} ${weekText}`;
+    if (fableWeekText === null)
+        return label;
+    // "F" stands for Fable, a product name, so it is not translated
+    return `${label} | F ${fableWeekText}`;
 }
 
 function parseUsage(output) {
-    const sessionMatch = output.match(/Current session:\s*(\d+)%\s*used\s*·\s*resets\s*([^\n]+)/i);
-    const weekMatch = output.match(/Current week[^:]*:\s*(\d+)%\s*used\s*·\s*resets\s*([^\n]+)/i);
+    // Newer CLI versions print extra segments between "used" and "resets",
+    // e.g. "26% used · 2h 34m of 5h · resets Dec 14, 6:20pm".
+    const sessionMatch = output.match(/Current session:\s*(\d+)%\s*used\b[^\n]*?·\s*resets\s*([^\n]+)/i);
+    // The all-models weekly line is the first weekly line that is not the
+    // Fable-specific one ("Current week (Fable): ...").
+    const weekMatch = output.match(/Current week(?!\s*\(Fable\))[^:\n]*:\s*(\d+)%\s*used\b[^\n]*?·\s*resets\s*([^\n]+)/i);
+    const fableMatch = output.match(/Current week\s*\(Fable\):\s*(\d+)%\s*used\b[^\n]*?·\s*resets\s*([^\n]+)/i);
 
     if (!sessionMatch || !weekMatch)
         return null;
@@ -112,6 +121,10 @@ function parseUsage(output) {
     return {
         session: {pct: parseInt(sessionMatch[1], 10), resetText: sessionMatch[2].trim()},
         week: {pct: parseInt(weekMatch[1], 10), resetText: weekMatch[2].trim()},
+        // null when /usage reports no separate weekly Fable limit
+        fableWeek: fableMatch
+            ? {pct: parseInt(fableMatch[1], 10), resetText: fableMatch[2].trim()}
+            : null,
     };
 }
 
@@ -156,10 +169,11 @@ class UsageCard extends St.BoxLayout {
 
 const ClaudeIndicator = GObject.registerClass(
 class ClaudeIndicator extends PanelMenu.Button {
-    _init(extension) {
+    _init(extension, settings) {
         super._init(0.0, _('Claude Status'));
 
         this._extension = extension;
+        this._settings = settings;
         this._lastUpdate = null;
         this._data = null;
         this._refreshing = false;
@@ -170,6 +184,7 @@ class ClaudeIndicator extends PanelMenu.Button {
         this._destroyed = false;
         this._statusRefreshing = false;
         this._httpSession = new Soup.Session({timeout: 10});
+        this._refreshTimer = null;
 
         const box = new St.BoxLayout({style_class: 'claude-panel-box'});
 
@@ -193,14 +208,27 @@ class ClaudeIndicator extends PanelMenu.Button {
         this._refresh();
         this._refreshStatus();
 
-        this._refreshTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, REFRESH_SECONDS, () => {
-            this._refresh();
-            this._refreshStatus();
-            return GLib.SOURCE_CONTINUE;
-        });
+        this._settingsChangedId = this._settings.connect(
+            `changed::${REFRESH_INTERVAL_KEY}`, () => this._startRefreshTimer());
+        this._startRefreshTimer();
 
         this._tickTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, TICK_SECONDS, () => {
             this._tick();
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    // (Re)starts the periodic refresh with the interval from the settings.
+    _startRefreshTimer() {
+        if (this._refreshTimer) {
+            GLib.source_remove(this._refreshTimer);
+            this._refreshTimer = null;
+        }
+
+        const seconds = this._settings.get_int(REFRESH_INTERVAL_KEY) * 60;
+        this._refreshTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, seconds, () => {
+            this._refresh();
+            this._refreshStatus();
             return GLib.SOURCE_CONTINUE;
         });
     }
@@ -230,6 +258,17 @@ class ClaudeIndicator extends PanelMenu.Button {
         refreshBtn.connect('clicked', () => this._refresh());
         headerBox.add_child(refreshBtn);
 
+        const settingsBtn = new St.Button({
+            style_class: 'claude-refresh-btn',
+            accessible_name: _('Settings'),
+            child: new St.Icon({icon_name: 'emblem-system-symbolic', icon_size: 14}),
+        });
+        settingsBtn.connect('clicked', () => {
+            this.menu.close();
+            this._extension.openPreferences();
+        });
+        headerBox.add_child(settingsBtn);
+
         headerItem.add_child(headerBox);
         this.menu.addMenuItem(headerItem);
 
@@ -239,9 +278,13 @@ class ClaudeIndicator extends PanelMenu.Button {
         const cardsBox = new St.BoxLayout({style_class: 'claude-cards-box', x_expand: true});
 
         this._sessionCard = new UsageCard(_('SESSION (5h)'));
-        this._weekCard = new UsageCard(_('WEEK'));
+        this._weekCard = new UsageCard(_('WEEK (all models)'));
+        // TRANSLATORS: %s is a model name, e.g. "Fable"
+        this._fableWeekCard = new UsageCard(_('WEEK (%s)').replace('%s', 'Fable'));
+        this._fableWeekCard.hide();
         cardsBox.add_child(this._sessionCard);
         cardsBox.add_child(this._weekCard);
+        cardsBox.add_child(this._fableWeekCard);
 
         cardsItem.add_child(cardsBox);
         this.menu.addMenuItem(cardsItem);
@@ -285,6 +328,10 @@ class ClaudeIndicator extends PanelMenu.Button {
             const weekReset = parseResetDate(this._data.week.resetText, this._lastUpdate);
             this._sessionCard.setCountdown(formatCountdown(sessionReset, now));
             this._weekCard.setCountdown(formatCountdown(weekReset, now));
+            if (this._data.fableWeek) {
+                const fableWeekReset = parseResetDate(this._data.fableWeek.resetText, this._lastUpdate);
+                this._fableWeekCard.setCountdown(formatCountdown(fableWeekReset, now));
+            }
         }
 
         if (this.menu.isOpen) {
@@ -363,9 +410,14 @@ class ClaudeIndicator extends PanelMenu.Button {
                 this._data = parsed;
                 this._lastUpdate = new Date();
 
-                this._label.set_text(panelLabel(`${parsed.session.pct}%`, `${parsed.week.pct}%`));
+                this._label.set_text(panelLabel(
+                    `${parsed.session.pct}%`, `${parsed.week.pct}%`,
+                    parsed.fableWeek ? `${parsed.fableWeek.pct}%` : null));
                 this._sessionCard.setData(parsed.session.pct, parsed.session.resetText);
                 this._weekCard.setData(parsed.week.pct, parsed.week.resetText);
+                if (parsed.fableWeek)
+                    this._fableWeekCard.setData(parsed.fableWeek.pct, parsed.fableWeek.resetText);
+                this._fableWeekCard.visible = parsed.fableWeek !== null;
                 this._tick();
             } catch (e) {
                 logError(e, 'claude-status: falha ao ler saida do comando');
@@ -445,6 +497,11 @@ class ClaudeIndicator extends PanelMenu.Button {
             GLib.source_remove(this._watchdogId);
             this._watchdogId = null;
         }
+        if (this._settingsChangedId) {
+            this._settings.disconnect(this._settingsChangedId);
+            this._settingsChangedId = null;
+        }
+        this._settings = null;
         if (this._menuOpenStateId) {
             this.menu.disconnect(this._menuOpenStateId);
             this._menuOpenStateId = null;
@@ -459,12 +516,15 @@ class ClaudeIndicator extends PanelMenu.Button {
 
 export default class ClaudeStatusExtension extends Extension {
     enable() {
-        this._indicator = new ClaudeIndicator(this);
+        // Throws if the schema is not compiled; do it before creating any actor.
+        this._settings = this.getSettings();
+        this._indicator = new ClaudeIndicator(this, this._settings);
         Main.panel.addToStatusArea(this.uuid, this._indicator);
     }
 
     disable() {
         this._indicator?.destroy();
         this._indicator = null;
+        this._settings = null;
     }
 }
