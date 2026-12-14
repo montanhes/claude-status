@@ -81,3 +81,19 @@ msgstr "Desconhecido"
 #: extension.js:408
 msgid "Status unavailable"
 msgstr "Status indisponível"
+
+#: extension.js:263
+msgid "Settings"
+msgstr "Configurações"
+
+#: prefs.js:12
+msgid "Refresh"
+msgstr "Atualização"
+
+#: prefs.js:19
+msgid "Refresh interval (minutes)"
+msgstr "Intervalo de atualização (minutos)"
+
+#: prefs.js:20
+msgid "How often usage and service status are refreshed"
+msgstr "Com que frequência o uso e o status do serviço são atualizados"

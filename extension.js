@@ -10,7 +10,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Extension, gettext as _, pgettext} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-const REFRESH_SECONDS = 300;
+const REFRESH_INTERVAL_KEY = 'refresh-interval';
 const TICK_SECONDS = 1;
 const BAR_WIDTH = 220;
 const SUBPROCESS_TIMEOUT_SECONDS = 25;
@@ -169,10 +169,11 @@ class UsageCard extends St.BoxLayout {
 
 const ClaudeIndicator = GObject.registerClass(
 class ClaudeIndicator extends PanelMenu.Button {
-    _init(extension) {
+    _init(extension, settings) {
         super._init(0.0, _('Claude Status'));
 
         this._extension = extension;
+        this._settings = settings;
         this._lastUpdate = null;
         this._data = null;
         this._refreshing = false;
@@ -183,6 +184,7 @@ class ClaudeIndicator extends PanelMenu.Button {
         this._destroyed = false;
         this._statusRefreshing = false;
         this._httpSession = new Soup.Session({timeout: 10});
+        this._refreshTimer = null;
 
         const box = new St.BoxLayout({style_class: 'claude-panel-box'});
 
@@ -206,14 +208,27 @@ class ClaudeIndicator extends PanelMenu.Button {
         this._refresh();
         this._refreshStatus();
 
-        this._refreshTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, REFRESH_SECONDS, () => {
-            this._refresh();
-            this._refreshStatus();
-            return GLib.SOURCE_CONTINUE;
-        });
+        this._settingsChangedId = this._settings.connect(
+            `changed::${REFRESH_INTERVAL_KEY}`, () => this._startRefreshTimer());
+        this._startRefreshTimer();
 
         this._tickTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, TICK_SECONDS, () => {
             this._tick();
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    // (Re)starts the periodic refresh with the interval from the settings.
+    _startRefreshTimer() {
+        if (this._refreshTimer) {
+            GLib.source_remove(this._refreshTimer);
+            this._refreshTimer = null;
+        }
+
+        const seconds = this._settings.get_int(REFRESH_INTERVAL_KEY) * 60;
+        this._refreshTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, seconds, () => {
+            this._refresh();
+            this._refreshStatus();
             return GLib.SOURCE_CONTINUE;
         });
     }
@@ -242,6 +257,17 @@ class ClaudeIndicator extends PanelMenu.Button {
         });
         refreshBtn.connect('clicked', () => this._refresh());
         headerBox.add_child(refreshBtn);
+
+        const settingsBtn = new St.Button({
+            style_class: 'claude-refresh-btn',
+            accessible_name: _('Settings'),
+            child: new St.Icon({icon_name: 'emblem-system-symbolic', icon_size: 14}),
+        });
+        settingsBtn.connect('clicked', () => {
+            this.menu.close();
+            this._extension.openPreferences();
+        });
+        headerBox.add_child(settingsBtn);
 
         headerItem.add_child(headerBox);
         this.menu.addMenuItem(headerItem);
@@ -471,6 +497,11 @@ class ClaudeIndicator extends PanelMenu.Button {
             GLib.source_remove(this._watchdogId);
             this._watchdogId = null;
         }
+        if (this._settingsChangedId) {
+            this._settings.disconnect(this._settingsChangedId);
+            this._settingsChangedId = null;
+        }
+        this._settings = null;
         if (this._menuOpenStateId) {
             this.menu.disconnect(this._menuOpenStateId);
             this._menuOpenStateId = null;
@@ -485,12 +516,15 @@ class ClaudeIndicator extends PanelMenu.Button {
 
 export default class ClaudeStatusExtension extends Extension {
     enable() {
-        this._indicator = new ClaudeIndicator(this);
+        // Throws if the schema is not compiled; do it before creating any actor.
+        this._settings = this.getSettings();
+        this._indicator = new ClaudeIndicator(this, this._settings);
         Main.panel.addToStatusArea(this.uuid, this._indicator);
     }
 
     disable() {
         this._indicator?.destroy();
         this._indicator = null;
+        this._settings = null;
     }
 }

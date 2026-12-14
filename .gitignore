@@ -2,3 +2,4 @@
 locale/
 *.mo
 dist/
+schemas/gschemas.compiled

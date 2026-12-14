@@ -80,3 +80,19 @@ msgstr ""
 #: extension.js:408
 msgid "Status unavailable"
 msgstr ""
+
+#: extension.js:263
+msgid "Settings"
+msgstr ""
+
+#: prefs.js:12
+msgid "Refresh"
+msgstr ""
+
+#: prefs.js:19
+msgid "Refresh interval (minutes)"
+msgstr ""
+
+#: prefs.js:20
+msgid "How often usage and service status are refreshed"
+msgstr ""
