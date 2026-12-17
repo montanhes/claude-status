@@ -29,6 +29,16 @@ export default class ClaudeStatusPreferences extends ExtensionPreferences {
 
         group.add(intervalRow);
         page.add(group);
+
+        const panelGroup = new Adw.PreferencesGroup({title: _('Top bar')});
+        const colorsRow = new Adw.SwitchRow({
+            title: _('Color figures in the top bar'),
+            subtitle: _('Yellow from 50%, red from 80%'),
+        });
+        settings.bind('panel-colors', colorsRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+
+        panelGroup.add(colorsRow);
+        page.add(panelGroup);
         window.add(page);
     }
 }

@@ -96,3 +96,15 @@ msgstr ""
 #: prefs.js:20
 msgid "How often usage and service status are refreshed"
 msgstr ""
+
+#: prefs.js:33
+msgid "Top bar"
+msgstr ""
+
+#: prefs.js:35
+msgid "Color figures in the top bar"
+msgstr ""
+
+#: prefs.js:36
+msgid "Yellow from 50%, red from 80%"
+msgstr ""

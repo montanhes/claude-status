@@ -97,3 +97,15 @@ msgstr "Intervalle d’actualisation (minutes)"
 #: prefs.js:20
 msgid "How often usage and service status are refreshed"
 msgstr "Fréquence d’actualisation de l’utilisation et de l’état du service"
+
+#: prefs.js:33
+msgid "Top bar"
+msgstr "Barre supérieure"
+
+#: prefs.js:35
+msgid "Color figures in the top bar"
+msgstr "Colorer les valeurs dans la barre supérieure"
+
+#: prefs.js:36
+msgid "Yellow from 50%, red from 80%"
+msgstr "Jaune à partir de 50 %, rouge à partir de 80 %"

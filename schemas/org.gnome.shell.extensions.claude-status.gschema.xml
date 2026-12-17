@@ -7,5 +7,10 @@
       <summary>Refresh interval</summary>
       <description>How often, in minutes, usage and service status are refreshed.</description>
     </key>
+    <key name="panel-colors" type="b">
+      <default>true</default>
+      <summary>Color figures in the top bar</summary>
+      <description>Whether a figure in the top bar turns yellow from 50% and red from 80%.</description>
+    </key>
   </schema>
 </schemalist>

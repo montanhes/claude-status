@@ -21,7 +21,7 @@ If a `/usage` call fails or times out (25s watchdog), it retries with exponentia
 
 ## Settings
 
-The refresh interval is adjustable from 1 to 60 minutes (default 5). Open the settings from the gear button in the dropdown header, or with `gnome-extensions prefs claude-status@oakz.org`. A change takes effect immediately, without reloading the extension.
+The refresh interval is adjustable from 1 to 60 minutes (default 5). Figures in the top bar turn yellow from 50% and red from 80%, like the dropdown cards; this coloring can be switched off. Open the settings from the gear button in the dropdown header, or with `gnome-extensions prefs claude-status@oakz.org`. A change takes effect immediately, without reloading the extension.
 
 ## Installation
 

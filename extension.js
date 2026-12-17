@@ -11,6 +11,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Extension, gettext as _, pgettext} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const REFRESH_INTERVAL_KEY = 'refresh-interval';
+const PANEL_COLORS_KEY = 'panel-colors';
 const TICK_SECONDS = 1;
 const BAR_WIDTH = 220;
 const SUBPROCESS_TIMEOUT_SECONDS = 25;
@@ -49,6 +50,12 @@ function colorForPercent(pct) {
     if (pct >= 50)
         return '#f1c40f';
     return '#2ecc71';
+}
+
+// Top bar: only warning levels are colored; below 50% the text keeps the
+// panel's own color.
+function panelColorForPercent(pct) {
+    return pct >= 50 ? colorForPercent(pct) : null;
 }
 
 function parseResetDate(text, now) {
@@ -96,14 +103,8 @@ function formatCountdown(resetDate, now) {
     return `${minutes}m`;
 }
 
-function panelLabel(sessionText, weekText, fableWeekText = null) {
-    const sessionAbbr = pgettext('short abbreviation for "session" shown in the top bar', 'S');
-    const weekAbbr = pgettext('short abbreviation for "week" shown in the top bar', 'W');
-    const label = `${sessionAbbr} ${sessionText} | ${weekAbbr} ${weekText}`;
-    if (fableWeekText === null)
-        return label;
-    // "F" stands for Fable, a product name, so it is not translated
-    return `${label} | F ${fableWeekText}`;
+function panelSegmentText(abbr, usage) {
+    return `${abbr} ${usage ? usage.pct : '--'}%`;
 }
 
 function parseUsage(output) {
@@ -195,12 +196,23 @@ class ClaudeIndicator extends PanelMenu.Button {
         });
         box.add_child(this._icon);
 
-        this._label = new St.Label({
-            text: panelLabel('--%', '--%'),
-            y_align: Clutter.ActorAlign.CENTER,
-            style_class: 'claude-panel-label',
-        });
-        box.add_child(this._label);
+        // One label per figure so each can take its own warning color.
+        const segments = new St.BoxLayout({style_class: 'claude-panel-segments'});
+        const addPanelLabel = text => {
+            const label = new St.Label({
+                text,
+                y_align: Clutter.ActorAlign.CENTER,
+                style_class: 'claude-panel-label',
+            });
+            segments.add_child(label);
+            return label;
+        };
+        this._sessionLabel = addPanelLabel('');
+        addPanelLabel(' | ');
+        this._weekLabel = addPanelLabel('');
+        this._fableSeparator = addPanelLabel(' | ');
+        this._fableLabel = addPanelLabel('');
+        box.add_child(segments);
 
         this.add_child(box);
 
@@ -208,14 +220,41 @@ class ClaudeIndicator extends PanelMenu.Button {
         this._refresh();
         this._refreshStatus();
 
-        this._settingsChangedId = this._settings.connect(
-            `changed::${REFRESH_INTERVAL_KEY}`, () => this._startRefreshTimer());
+        this._settingsChangedIds = [
+            this._settings.connect(
+                `changed::${REFRESH_INTERVAL_KEY}`, () => this._startRefreshTimer()),
+            this._settings.connect(
+                `changed::${PANEL_COLORS_KEY}`, () => this._updatePanel()),
+        ];
+        this._updatePanel();
         this._startRefreshTimer();
 
         this._tickTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, TICK_SECONDS, () => {
             this._tick();
             return GLib.SOURCE_CONTINUE;
         });
+    }
+
+    _updatePanel() {
+        const colored = this._settings.get_boolean(PANEL_COLORS_KEY);
+        const setSegment = (label, abbr, usage) => {
+            label.set_text(panelSegmentText(abbr, usage));
+            const color = colored && usage ? panelColorForPercent(usage.pct) : null;
+            label.set_style(color ? `color: ${color};` : null);
+        };
+
+        setSegment(this._sessionLabel,
+            pgettext('short abbreviation for "session" shown in the top bar', 'S'),
+            this._data?.session);
+        setSegment(this._weekLabel,
+            pgettext('short abbreviation for "week" shown in the top bar', 'W'),
+            this._data?.week);
+
+        // "F" stands for Fable, a product name, so it is not translated
+        const fableWeek = this._data?.fableWeek ?? null;
+        setSegment(this._fableLabel, 'F', fableWeek);
+        this._fableSeparator.visible = fableWeek !== null;
+        this._fableLabel.visible = fableWeek !== null;
     }
 
     // (Re)starts the periodic refresh with the interval from the settings.
@@ -410,9 +449,7 @@ class ClaudeIndicator extends PanelMenu.Button {
                 this._data = parsed;
                 this._lastUpdate = new Date();
 
-                this._label.set_text(panelLabel(
-                    `${parsed.session.pct}%`, `${parsed.week.pct}%`,
-                    parsed.fableWeek ? `${parsed.fableWeek.pct}%` : null));
+                this._updatePanel();
                 this._sessionCard.setData(parsed.session.pct, parsed.session.resetText);
                 this._weekCard.setData(parsed.week.pct, parsed.week.resetText);
                 if (parsed.fableWeek)
@@ -497,10 +534,8 @@ class ClaudeIndicator extends PanelMenu.Button {
             GLib.source_remove(this._watchdogId);
             this._watchdogId = null;
         }
-        if (this._settingsChangedId) {
-            this._settings.disconnect(this._settingsChangedId);
-            this._settingsChangedId = null;
-        }
+        this._settingsChangedIds?.forEach(id => this._settings.disconnect(id));
+        this._settingsChangedIds = null;
         this._settings = null;
         if (this._menuOpenStateId) {
             this.menu.disconnect(this._menuOpenStateId);
