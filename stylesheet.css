@@ -2,10 +2,13 @@
     spacing: 4px;
 }
 
+.claude-panel-segments {
+    padding-left: 2px;
+}
+
 .claude-panel-label {
     font-weight: bold;
     font-size: 0.9em;
-    padding-left: 2px;
 }
 
 .claude-header {

@@ -54,9 +54,15 @@ msgstr "Claude-Status"
 msgid "SESSION (5h)"
 msgstr "SITZUNG (5h)"
 
-#: extension.js:237
-msgid "WEEK"
-msgstr "WOCHE"
+#: extension.js:255
+msgid "WEEK (all models)"
+msgstr "WOCHE (alle Modelle)"
+
+#. TRANSLATORS: %s is a model name, e.g. "Fable"
+#: extension.js:257
+#, javascript-format
+msgid "WEEK (%s)"
+msgstr "WOCHE (%s)"
 
 #: extension.js:253
 msgid "Checking status…"
@@ -75,3 +81,31 @@ msgstr "Unbekannt"
 #: extension.js:408
 msgid "Status unavailable"
 msgstr "Status nicht verfügbar"
+
+#: extension.js:263
+msgid "Settings"
+msgstr "Einstellungen"
+
+#: prefs.js:12
+msgid "Refresh"
+msgstr "Aktualisierung"
+
+#: prefs.js:19
+msgid "Refresh interval (minutes)"
+msgstr "Aktualisierungsintervall (Minuten)"
+
+#: prefs.js:20
+msgid "How often usage and service status are refreshed"
+msgstr "Wie oft Nutzung und Dienststatus aktualisiert werden"
+
+#: prefs.js:33
+msgid "Top bar"
+msgstr "Obere Leiste"
+
+#: prefs.js:35
+msgid "Color figures in the top bar"
+msgstr "Werte in der oberen Leiste einfärben"
+
+#: prefs.js:36
+msgid "Yellow from 50%, red from 80%"
+msgstr "Gelb ab 50 %, rot ab 80 %"
